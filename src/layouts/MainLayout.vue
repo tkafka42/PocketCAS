@@ -71,6 +71,8 @@
       </q-list>
     </q-drawer>
 
+    <LoginDialog @authenticated="startSync" />
+
     <q-page-container>
       <router-view />
     </q-page-container>
@@ -78,15 +80,47 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 import { useOnline } from '@/composables/useOnline'
 import { applyUpdate, waitingWorker } from '@/utils/appUpdate'
+import { api, loginRequired } from '@/api/client'
+import LoginDialog from '@/components/LoginDialog.vue'
+import { useCommandsStore } from '@/stores/commands'
+import { useNotebookStore } from '@/stores/notebook'
 
 const $q = useQuasar()
 const route = useRoute()
 const { online } = useOnline()
+const notebook = useNotebookStore()
+const commands = useCommandsStore()
+
+// Heft und Befehlsliste mit dem Server abgleichen (Fehler bleiben still, das Heft ist lokal)
+async function startSync() {
+  await Promise.allSettled([notebook.sync(), commands.load()])
+}
+
+async function connect() {
+  if (!online.value) return
+  try {
+    const { authenticated } = await api('/session')
+    if (authenticated) await startSync()
+    else loginRequired.value = true
+  } catch {
+    // Server nicht erreichbar: weiter mit dem lokalen Heft
+  }
+}
+
+onMounted(async () => {
+  await notebook.init()
+  await connect()
+})
+
+// Verbindung wieder da: Warteschlange abarbeiten
+watch(online, (isOnline) => {
+  if (isOnline) connect()
+})
 
 const navItems = [
   { name: 'calculator', label: 'Rechner', caption: 'Tastenfeld & CAS', icon: 'calculate' },
