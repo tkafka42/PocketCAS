@@ -1,136 +1,255 @@
 import { defineStore } from 'pinia'
 import { LocalStorage } from 'quasar'
+import { api } from '@/api/client'
+import { db } from '@/db'
 
-// Abgabe 1: Das Heft wird vorerst im LocalStorage gespeichert.
-// Ab Abgabe 3 kommen IndexedDB (offline) und der REST-Server dazu.
-const STORAGE_KEY = 'pocketcas.notebook.v1'
-
-/** Eingabequellen einer Aufgabe – passend zum Datenmodell im Scope. */
+/** Eingabequellen einer Aufgabe, passend zum Datenmodell am Server. */
 export const INPUT_SOURCES = {
+  keypad: { label: 'Tastenfeld', icon: 'dialpad' },
   camera: { label: 'Kamera', icon: 'photo_camera' },
   draw: { label: 'Zeichnung', icon: 'draw' },
-  keypad: { label: 'Tastenfeld', icon: 'dialpad' },
   speech: { label: 'Sprache', icon: 'mic' },
   angle: { label: 'Winkel', icon: 'architecture' },
   gps: { label: 'GPS', icon: 'location_on' },
   motion: { label: 'Messreihe', icon: 'vibration' },
 }
 
-/** CAS-Befehle, die die App kennt. */
-export const COMMANDS = {
-  evaluate: { label: 'Rechnen', needsServer: false },
-  solve: { label: 'solve', needsServer: true },
-  factor: { label: 'factor', needsServer: true },
-  expand: { label: 'expand', needsServer: true },
-  simplify: { label: 'simplify', needsServer: true },
-}
+/** Felder, die zum Server gehen (alles andere bleibt lokal). */
+const SERVER_FIELDS = [
+  'inputSource', 'rawRecognition', 'expression', 'command', 'arguments',
+  'resultText', 'resultLatex', 'resultDecimal', 'measurements',
+]
+
+// Heft aus Abgabe 1 (LocalStorage) wird einmalig übernommen.
+const LEGACY_KEY = 'pocketcas.notebook.v1'
+
+// Läuft gerade eine Übertragung, warten weitere Aufrufe auf dieselbe.
+let runningFlush = null
 
 function createId() {
-  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())
+  if (crypto.randomUUID) return crypto.randomUUID()
+  // Fallback für alte Browser ohne randomUUID (UUID v4 aus Zufallszahlen)
+  return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
+    (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16),
+  )
 }
 
-function daysAgo(days, hours = 0) {
-  return new Date(Date.now() - days * 86400000 - hours * 3600000).toISOString()
+function nowIso() {
+  return new Date().toISOString()
 }
 
-/** Testdaten, damit das Heft in Abgabe 1 nicht leer ist. */
-export function createSampleEntries() {
-  return [
-    {
-      inputSource: 'camera',
-      command: 'solve',
-      expression: '20 + x = 2',
-      result: 'x = −18',
-      createdAt: daysAgo(0, 1),
-    },
-    {
-      inputSource: 'keypad',
-      command: 'factor',
-      expression: 'x^2 − 5x + 6',
-      result: '(x − 2)(x − 3)',
-      createdAt: daysAgo(0, 5),
-    },
-    {
-      inputSource: 'camera',
-      command: 'solve',
-      expression: 'f(1) = 0, f(2) = 1, f(3) = 2',
-      result: 'f(x) = x − 1',
-      createdAt: daysAgo(1),
-    },
-    {
-      inputSource: 'angle',
-      command: 'evaluate',
-      expression: '12 · tan(38°) + 1.6',
-      result: '10.98',
-      createdAt: daysAgo(2),
-      measurements: { angleDeg: 38 },
-    },
-    {
-      inputSource: 'speech',
-      command: 'expand',
-      expression: '(a + b)^2',
-      result: 'a² + 2ab + b²',
-      createdAt: daysAgo(4),
-    },
-  ].map((entry) => ({
+function toPayload(task) {
+  const payload = { id: task.id, createdAt: task.createdAt, updatedAt: task.updatedAt }
+  for (const field of SERVER_FIELDS) payload[field] = task[field] ?? (field === 'arguments' ? [] : null)
+  return payload
+}
+
+function emptyTask(fields) {
+  const now = nowIso()
+  return {
     id: createId(),
-    imagePath: null,
+    inputSource: 'keypad',
+    rawRecognition: null,
+    command: null,
+    arguments: [],
+    resultText: null,
+    resultLatex: null,
+    resultDecimal: null,
     measurements: null,
-    updatedAt: entry.createdAt,
-    ...entry,
-  }))
+    hasImage: false,
+    createdAt: now,
+    updatedAt: now,
+    ...fields,
+  }
 }
 
 export const useNotebookStore = defineStore('notebook', {
   state: () => ({
-    entries: LocalStorage.getItem(STORAGE_KEY) ?? createSampleEntries(),
+    entries: [],
+    loaded: false,
+    syncing: false,
+    pendingCount: 0,
+    pendingIds: [],
+    lastError: null,
   }),
 
   getters: {
+    // Als Datum vergleichen: Server (+00:00) und Browser (Z) schreiben Zeitstempel verschieden
     sortedEntries: (state) =>
-      [...state.entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      [...state.entries].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
     count: (state) => state.entries.length,
   },
 
   actions: {
-    persist() {
-      LocalStorage.set(STORAGE_KEY, this.entries)
+    async refresh() {
+      this.entries = await db.tasks.toArray()
+      const outbox = await db.outbox.toArray()
+      this.pendingCount = outbox.length
+      this.pendingIds = [...new Set(outbox.map((item) => item.taskId))]
     },
 
-    addEntry({ expression, command = 'evaluate', result = null, inputSource = 'keypad', measurements = null }) {
-      const now = new Date().toISOString()
-      const entry = {
-        id: createId(),
-        inputSource,
-        imagePath: null,
-        expression,
-        command,
-        result,
-        measurements,
-        createdAt: now,
-        updatedAt: now,
+    /** Lädt das Heft aus IndexedDB und übernimmt alte Einträge aus Abgabe 1. */
+    async init() {
+      if (this.loaded) return
+      const legacy = LocalStorage.getItem(LEGACY_KEY)
+      if (Array.isArray(legacy) && legacy.length) {
+        await db.transaction('rw', db.tasks, db.outbox, async () => {
+          for (const old of legacy) {
+            const task = emptyTask({
+              id: old.id,
+              inputSource: old.inputSource ?? 'keypad',
+              expression: old.expression,
+              command: old.command === 'evaluate' ? null : old.command,
+              resultText: old.result ?? null,
+              measurements: old.measurements ?? null,
+              createdAt: old.createdAt,
+              updatedAt: old.updatedAt ?? old.createdAt,
+            })
+            await db.tasks.put(task)
+            await db.outbox.add({ op: 'create', taskId: task.id })
+          }
+        })
       }
-      this.entries.push(entry)
-      this.persist()
-      return entry
+      LocalStorage.remove(LEGACY_KEY)
+      await this.refresh()
+      this.loaded = true
     },
 
-    updateEntry(id, changes) {
-      const entry = this.entries.find((e) => e.id === id)
-      if (!entry) return null
-      Object.assign(entry, changes, { updatedAt: new Date().toISOString() })
-      this.persist()
-      return entry
+    /** Legt eine Aufgabe an (lokal sofort, am Server sobald möglich). */
+    async create(fields) {
+      const task = emptyTask(fields)
+      await db.transaction('rw', db.tasks, db.outbox, async () => {
+        await db.tasks.put(task)
+        await db.outbox.add({ op: 'create', taskId: task.id })
+      })
+      await this.refresh()
+      this.flush()
+      return task
     },
 
-    removeEntry(id) {
-      this.entries = this.entries.filter((e) => e.id !== id)
-      this.persist()
+    /** Ändert eine Aufgabe. Mit recalculate rechnet der Server das Ergebnis neu. */
+    async update(id, changes, { recalculate = false } = {}) {
+      const task = await db.tasks.get(id)
+      if (!task) return null
+      const updated = { ...task, ...changes, updatedAt: nowIso() }
+      await db.transaction('rw', db.tasks, db.outbox, async () => {
+        await db.tasks.put(updated)
+        await db.outbox.add({ op: 'update', taskId: id, recalculate })
+      })
+      await this.refresh()
+      this.flush()
+      return updated
     },
 
-    resetToSamples() {
-      this.entries = createSampleEntries()
-      this.persist()
+    /** Löscht eine Aufgabe (lokal sofort, am Server inklusive Bild). */
+    async remove(id) {
+      await db.transaction('rw', db.tasks, db.outbox, async () => {
+        await db.tasks.delete(id)
+        await db.outbox.add({ op: 'delete', taskId: id, updatedAt: nowIso() })
+      })
+      await this.refresh()
+      this.flush()
+    },
+
+    /**
+     * Schickt die Warteschlange der Reihe nach an den Server.
+     * Netzwerkfehler: anhalten, später erneut. Konflikt: der Server-Stand gewinnt.
+     * @returns {Promise<number>} Anzahl der übertragenen Änderungen
+     */
+    async flush() {
+      if (runningFlush) return runningFlush
+      runningFlush = this._flushQueue().finally(() => {
+        runningFlush = null
+      })
+      return runningFlush
+    },
+
+    async _flushQueue() {
+      let done = 0
+      this.syncing = true
+      try {
+        for (;;) {
+          const item = await db.outbox.orderBy('seq').first()
+          if (!item) break
+          try {
+            await this._send(item)
+          } catch (error) {
+            if (error.isNetwork || error.status === 401 || error.status >= 500) {
+              this.lastError = error.message
+              break // später erneut versuchen, nichts verwerfen
+            }
+            await this._resolveRejected(item, error)
+          }
+          await db.outbox.delete(item.seq)
+          done += 1
+        }
+        if (done) this.lastError = null
+      } finally {
+        this.syncing = false
+        await this.refresh()
+      }
+      return done
+    },
+
+    async _send(item) {
+      if (item.op === 'delete') {
+        await api(`/tasks/${item.taskId}`, { method: 'DELETE', query: { updatedAt: item.updatedAt } })
+        return
+      }
+      const task = await db.tasks.get(item.taskId)
+      if (!task) return // inzwischen lokal gelöscht, das Löschen folgt in der Warteschlange
+      const saved = item.op === 'create'
+        ? await api('/tasks', { method: 'POST', body: toPayload(task) })
+        : await api(`/tasks/${task.id}`, {
+          method: 'PUT',
+          body: { ...toPayload(task), recalculate: item.recalculate },
+        })
+      await this._storeIfNotPending(saved, item.seq)
+    },
+
+    /** Antwort übernehmen, außer es wartet schon eine neuere lokale Änderung. */
+    async _storeIfNotPending(saved, seq) {
+      const newer = await db.outbox.where('taskId').equals(saved.id).filter((o) => o.seq > seq).count()
+      if (!newer && (await db.tasks.get(saved.id))) await db.tasks.put(saved)
+    },
+
+    async _resolveRejected(item, error) {
+      if (error.code === 'CONFLICT' && error.details.current) {
+        // Letzte Änderung gewinnt: Der Server ist neuer, also seinen Stand übernehmen.
+        await db.tasks.put(error.details.current)
+      } else if (error.code === 'TASK_DELETED' || error.code === 'NOT_FOUND') {
+        await db.tasks.delete(item.taskId)
+      } else {
+        // z. B. ungültige Daten: nicht endlos wiederholen, aber melden
+        this.lastError = error.message
+      }
+    },
+
+    /** Holt den Server-Stand und gleicht ihn mit dem lokalen Heft ab. */
+    async pull() {
+      const remote = await api('/tasks')
+      const pending = new Set((await db.outbox.toArray()).map((item) => item.taskId))
+      const remoteIds = new Set(remote.map((task) => task.id))
+      await db.transaction('rw', db.tasks, async () => {
+        for (const task of remote) {
+          if (!pending.has(task.id)) await db.tasks.put(task)
+        }
+        // Am Server gelöscht (z. B. auf einem anderen Gerät) und lokal unverändert
+        const stale = (await db.tasks.toArray()).filter((t) => !remoteIds.has(t.id) && !pending.has(t.id))
+        await db.tasks.bulkDelete(stale.map((t) => t.id))
+      })
+      await this.refresh()
+    },
+
+    /** Erst lokale Änderungen senden, dann den Server-Stand holen. */
+    async sync() {
+      const sent = await this.flush()
+      try {
+        await this.pull()
+      } catch (error) {
+        this.lastError = error.message
+      }
+      return sent
     },
   },
 })
