@@ -1,0 +1,140 @@
+// PocketCAS – globale Styles
+// Mood: fokussiert, ruhig, Karopapier
+
+:root {
+  --font-math: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+}
+
+body {
+  background: $paper;
+  color: $ink;
+}
+
+body.body--dark {
+  background: $dark-page;
+  color: #e8edf3;
+}
+
+// Seitenhintergrund als dezentes Karopapier
+.q-page-container {
+  background-color: $paper;
+  background-image:
+    linear-gradient($grid-line 1px, transparent 1px),
+    linear-gradient(90deg, $grid-line 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+
+  .body--dark & {
+    background-color: $dark-page;
+    background-image:
+      linear-gradient(#18232f 1px, transparent 1px),
+      linear-gradient(90deg, #18232f 1px, transparent 1px);
+  }
+}
+
+.karo-paper {
+  background-color: #fff;
+  background-image:
+    linear-gradient(#ebe8e0 1px, transparent 1px),
+    linear-gradient(90deg, #ebe8e0 1px, transparent 1px);
+  background-size: 20px 20px;
+
+  .body--dark & {
+    background-color: #16212e;
+    background-image:
+      linear-gradient(#1f2c3b 1px, transparent 1px),
+      linear-gradient(90deg, #1f2c3b 1px, transparent 1px);
+  }
+}
+
+.paper-card {
+  background: #fff;
+  border: 1px solid $grid-line;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(27, 36, 48, 0.06);
+
+  .body--dark & {
+    background: #16212e;
+    border-color: #2c3b4e;
+    box-shadow: none;
+  }
+}
+
+.math {
+  font-family: var(--font-math);
+}
+
+.page-padding {
+  padding: 16px;
+
+  @media (min-width: 1024px) {
+    padding: 24px 32px;
+  }
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.3;
+  font-weight: 600;
+  color: $primary;
+  letter-spacing: 0;
+
+  .body--dark & {
+    color: #e8edf3;
+  }
+}
+
+.page-subtitle {
+  margin: 2px 0 0;
+  color: $secondary;
+
+  .body--dark & {
+    color: #9fb4cc;
+  }
+}
+
+.section-title {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: $ink;
+
+  .body--dark & {
+    color: #e8edf3;
+  }
+}
+
+.text-secondary-ink {
+  color: $secondary;
+
+  .body--dark & {
+    color: #9fb4cc;
+  }
+}
+
+// Querformat am Handy: weniger Rand, damit nichts scrollt
+@media (orientation: landscape) and (max-height: 500px) {
+  .page-padding {
+    padding: 10px 14px;
+  }
+  .page-title {
+    font-size: 1.25rem;
+  }
+  .page-subtitle {
+    display: none;
+  }
+  .page-head {
+    margin-bottom: 8px;
+  }
+}
