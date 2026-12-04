@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "PocketCAS",
+  "short_name": "PocketCAS",
+  "description": "Ein Computer-Algebra-System für die Hosentasche: Rechnungen scannen, lösen und mit Sensoren messen.",
+  "lang": "de-AT",
+  "start_url": ".",
+  "scope": ".",
+  "orientation": "any",
+  "background_color": "#F7F5F0",
+  "theme_color": "#1E3A5F",
+  "display_override": ["standalone", "minimal-ui"],
+  "display": "standalone",
+  "categories": ["education", "productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-128x128.png", "sizes": "128x128", "type": "image/png" },
+    { "src": "icons/icon-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-256x256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "icons/icon-384x384.png", "sizes": "384x384", "type": "image/png" },
+    { "src": "icons/icon-512x512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-monochrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "monochrome" }
+  ]
+}
