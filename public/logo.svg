@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>PocketCAS Logo</title>
+  <!-- Hintergrund: Tafelblau -->
+  <rect id="background" width="512" height="512" rx="112" fill="#1E3A5F"/>
+  <!-- Hosentasche -->
+  <g id="pocket" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 136 H384 V286 Q384 330 340 352 L256 396 L172 352 Q128 330 128 286 Z" stroke-width="24"/>
+    <path id="stitching" d="M152 176 H360" stroke-width="10" stroke-dasharray="4 18"/>
+  </g>
+  <!-- Variable x im Akzent-Orange -->
+  <g id="variable-x" transform="translate(194.3 331.2) scale(0.1301 -0.1301)"><path fill="#F28C28" d="M439 374 274 236Q238 205 218.5 183.5Q199 162 190.5 145.5Q182 129 182 104Q182 74 224 65L212 0H-9Q-25 13 -25 43Q-25 78 7.5 119.5Q40 161 112 221L396 460L194 850L108 875L119 940H418L583 615L685 700Q734 740 758.5 772.5Q783 805 783 836Q783 865 728 875L740 940H953Q974 924 974 897Q974 822 836 707L628 533L856 86L942 65L931 0H629Z"/></g>
+</svg>
