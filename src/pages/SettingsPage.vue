@@ -36,8 +36,31 @@
 
       <section class="paper-card settings-card">
         <h2 class="section-title">Heft</h2>
-        <p>{{ notebook.count }} Aufgaben gespeichert.</p>
-        <q-btn outline color="negative" icon="restart_alt" label="Testdaten wiederherstellen" no-caps @click="confirmReset" />
+        <p class="q-mb-sm">{{ notebook.count }} Aufgaben im Heft.</p>
+        <p class="sync-status" data-test="sync-status">
+          <q-icon :name="notebook.pendingCount ? 'cloud_upload' : 'cloud_done'" size="20px" />
+          {{ syncLabel }}
+        </p>
+        <p v-if="notebook.lastError" class="sync-error">{{ notebook.lastError }}</p>
+        <div class="settings-actions">
+          <span>
+            <q-btn
+              outline
+              color="primary"
+              icon="sync"
+              label="Jetzt synchronisieren"
+              no-caps
+              :loading="notebook.syncing"
+              :disable="!online"
+              @click="syncNow"
+            />
+            <q-tooltip v-if="!online">{{ OFFLINE_REASON }}</q-tooltip>
+          </span>
+          <span>
+            <q-btn outline color="primary" icon="logout" label="Abmelden" no-caps :disable="!online" @click="logout" />
+            <q-tooltip v-if="!online">{{ OFFLINE_REASON }}</q-tooltip>
+          </span>
+        </div>
       </section>
 
       <section class="paper-card settings-card about">
@@ -53,13 +76,17 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useQuasar } from 'quasar'
+import { api, loginRequired } from '@/api/client'
+import { OFFLINE_REASON, useOnline } from '@/composables/useOnline'
 import { useNotebookStore } from '@/stores/notebook'
 import { useSettingsStore } from '@/stores/settings'
 
 const $q = useQuasar()
 const notebook = useNotebookStore()
 const settings = useSettingsStore()
+const { online } = useOnline()
 const version = import.meta.env.PACKAGE_VERSION ?? '0.1.0'
 
 const darkModeOptions = [
@@ -68,16 +95,24 @@ const darkModeOptions = [
   { value: true, label: 'Dunkel', icon: 'dark_mode' },
 ]
 
-function confirmReset() {
-  $q.dialog({
-    title: 'Heft zurücksetzen?',
-    message: 'Alle eigenen Aufgaben werden gelöscht und durch Testdaten ersetzt.',
-    cancel: { label: 'Abbrechen', flat: true, noCaps: true },
-    ok: { label: 'Zurücksetzen', color: 'negative', unelevated: true, noCaps: true },
-  }).onOk(() => {
-    notebook.resetToSamples()
-    $q.notify({ message: 'Testdaten wiederhergestellt', icon: 'restart_alt' })
-  })
+const syncLabel = computed(() => {
+  const pending = notebook.pendingCount
+  if (!pending) return 'Alles mit dem Server abgeglichen.'
+  return `${pending} ${pending === 1 ? 'Änderung wartet' : 'Änderungen warten'} auf den Server.`
+})
+
+async function syncNow() {
+  await notebook.sync()
+  if (notebook.lastError) {
+    $q.notify({ message: notebook.lastError, color: 'negative', icon: 'sync_problem' })
+  } else {
+    $q.notify({ message: 'Heft synchronisiert', color: 'positive', icon: 'cloud_done' })
+  }
+}
+
+async function logout() {
+  await api('/logout', { method: 'POST' }).catch(() => {})
+  loginRequired.value = true
 }
 </script>
 
@@ -97,6 +132,32 @@ function confirmReset() {
   border: 1px solid $grid-line;
   border-radius: 10px;
   overflow: hidden;
+}
+
+.sync-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: $secondary;
+
+  .body--dark & {
+    color: #9fb4cc;
+  }
+}
+
+.sync-error {
+  color: $negative;
+
+  .body--dark & {
+    color: #ff8a80;
+  }
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .about {
