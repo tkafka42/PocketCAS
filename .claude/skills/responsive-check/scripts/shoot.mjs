@@ -50,7 +50,7 @@ for (const theme of themes) {
 
     for (const route of routes) {
       const url = `${baseUrl}/#${route}`
-      await page.goto(url, { waitUntil: 'networkidle' })
+      await page.goto(url, { waitUntil: 'load' })
       await page.waitForTimeout(400)
 
       const slug = route === '/' ? 'home' : route.replaceAll('/', '_').replace(/^_/, '')

@@ -16,7 +16,7 @@ const browser = await chromium.launch()
 const context = await browser.newContext()
 const page = await context.newPage()
 
-await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+await page.goto(`${baseUrl}/`, { waitUntil: 'load' })
 
 // --- Manifest ---
 const manifestHref = await page.evaluate(() => document.querySelector('link[rel="manifest"]')?.href)
@@ -51,7 +51,12 @@ if (manifest) {
 }
 
 // --- Service Worker ---
-await page.waitForTimeout(1500)
+await page.evaluate(async () => {
+  const { active } = await navigator.serviceWorker.ready
+  if (active.state !== 'activated') {
+    await new Promise((resolve) => active.addEventListener('statechange', () => active.state === 'activated' && resolve()))
+  }
+})
 const swState = await page.evaluate(async () => {
   const registration = await navigator.serviceWorker.getRegistration()
   return registration?.active?.state ?? 'none'
@@ -62,7 +67,7 @@ const cacheNames = await page.evaluate(async () => (await caches.keys()))
 check('Workbox-Precache vorhanden', cacheNames.some((name) => name.includes('precache')), cacheNames.join(', '))
 
 // --- Offline ---
-await page.reload({ waitUntil: 'networkidle' })
+await page.reload({ waitUntil: 'load' })
 await context.setOffline(true)
 let offlineOk = false
 try {
