@@ -32,7 +32,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
-            "input_source IN ('keypad','camera','drawing','voice','angle','gps','motion')",
+            "input_source IN ('keypad','camera','draw','speech','angle','gps','motion')",
             name="ck_tasks_input_source",
         ),
     )

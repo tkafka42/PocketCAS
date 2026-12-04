@@ -68,7 +68,7 @@ Die Skills erwarten `npm run build` und `src/` im Wurzelordner. Beim Anlegen von
 | Feld | Typ | Hinweis |
 | --- | --- | --- |
 | `id` | UUID | kommt vom Client, damit Offline-Anlegen geht |
-| `input_source` | enum | `keypad`, `camera`, `drawing`, `voice`, `angle`, `gps`, `motion` |
+| `input_source` | enum | `keypad`, `camera`, `draw`, `speech`, `angle`, `gps`, `motion` |
 | `image_path` | text, optional | Datei unter `uploads/` |
 | `raw_recognition` | text, optional | Rohausgabe von Pix2Text oder Transkript |
 | `expression` | text | korrigierter Ausdruck |

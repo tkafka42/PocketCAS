@@ -10,14 +10,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base
 
-INPUT_SOURCES = ("keypad", "camera", "drawing", "voice", "angle", "gps", "motion")
+INPUT_SOURCES = ("keypad", "camera", "draw", "speech", "angle", "gps", "motion")
 
 
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (
         CheckConstraint(
-            "input_source IN ('keypad','camera','drawing','voice','angle','gps','motion')",
+            "input_source IN ('keypad','camera','draw','speech','angle','gps','motion')",
             name="ck_tasks_input_source",
         ),
         Index("ix_tasks_active_updated", "updated_at", postgresql_where="deleted_at IS NULL"),

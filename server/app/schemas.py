@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-InputSource = Literal["keypad", "camera", "drawing", "voice", "angle", "gps", "motion"]
+InputSource = Literal["keypad", "camera", "draw", "speech", "angle", "gps", "motion"]
 ShortText = Annotated[str, Field(max_length=1000)]
 
 
