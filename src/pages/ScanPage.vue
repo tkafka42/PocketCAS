@@ -61,7 +61,7 @@
       <section class="paper-card scan-form">
         <h2 class="section-title">Erkannte Rechnung</h2>
         <p class="text-caption text-secondary-ink scan-form__hint">
-          Die Handschrift-Erkennung (Pix2Text) wird in Abgabe 3 angebunden. Bis dahin kannst du den
+          Die Handschrift-Erkennung (Pix2Text) folgt im nächsten Schritt. Bis dahin kannst du den
           Ausdruck hier selbst eintragen.
         </p>
         <q-input v-model="expression" outlined label="Ausdruck" input-class="math" placeholder="z. B. 20 + x = 2" />
@@ -94,12 +94,16 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
-import { COMMANDS, useNotebookStore } from '@/stores/notebook'
-import { evaluateExpression } from '@/utils/calculator'
+import { useOnline } from '@/composables/useOnline'
+import { QUICK_COMMANDS } from '@/stores/commands'
+import { useNotebookStore } from '@/stores/notebook'
+import { calculate } from '@/utils/cas'
+import { vibrate } from '@/utils/feedback'
 
 const $q = useQuasar()
 const router = useRouter()
 const notebook = useNotebookStore()
+const { online } = useOnline()
 
 const mode = ref('camera')
 const photoUrl = ref(null)
@@ -107,7 +111,7 @@ const fileInput = ref(null)
 const canvasRef = ref(null)
 const expression = ref('')
 const command = ref('solve')
-const commandOptions = Object.entries(COMMANDS).map(([value, { label }]) => ({ value, label }))
+const commandOptions = [...QUICK_COMMANDS, 'zeros'].map((value) => ({ value: value ?? '', label: value ?? 'Rechnen' }))
 
 function onPhotoSelected(event) {
   const [file] = event.target.files
@@ -175,24 +179,22 @@ onBeforeUnmount(() => {
   if (photoUrl.value) URL.revokeObjectURL(photoUrl.value)
 })
 
-function save() {
-  const input = expression.value.trim()
-  let result = null
-  if (command.value === 'evaluate') {
-    const outcome = evaluateExpression(input)
-    if (!outcome.ok) {
-      $q.notify({ message: outcome.error, color: 'negative', icon: 'error_outline' })
-      return
-    }
-    result = outcome.result
+async function save() {
+  const outcome = await calculate({ expression: expression.value, command: command.value || null, online: online.value })
+  if (!outcome.ok) {
+    vibrate('syntaxError')
+    $q.notify({ message: outcome.message, color: 'negative', icon: 'error_outline' })
+    return
   }
-  notebook.addEntry({
-    expression: input,
-    command: command.value,
-    result,
-    inputSource: mode.value === 'camera' ? 'camera' : 'draw',
+  await notebook.create({
+    inputSource: mode.value,
+    expression: outcome.expression,
+    command: command.value || null,
+    resultText: outcome.resultText,
+    resultLatex: outcome.resultLatex,
+    resultDecimal: outcome.resultDecimal,
   })
-  $q.notify({ message: 'Im Heft gespeichert', color: 'positive', icon: 'check' })
+  vibrate(outcome.status === 'no_solution' ? 'noSolution' : 'solved')
   router.push({ name: 'notebook' })
 }
 </script>

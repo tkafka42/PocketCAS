@@ -3,28 +3,46 @@
     <div class="calc-layout">
       <!-- Anzeige: letzte Aufgaben + aktuelle Eingabe -->
       <section class="calc-display paper-card" aria-label="Anzeige">
-        <ol ref="historyRef" class="calc-history">
-          <li v-for="entry in recentEntries" :key="entry.id" class="calc-history__item">
-            <span class="calc-history__command">{{ commandLabel(entry.command) }}</span>
-            <span class="calc-history__expression math">{{ entry.expression }}</span>
-            <span class="calc-history__result math">{{ entry.result ?? 'offen' }}</span>
+        <ol ref="historyRef" class="calc-history" data-test="calc-history">
+          <li v-if="!recentEntries.length" class="calc-history__empty">
+            Tippe eine Rechnung oder Gleichung ein. Mit „solve“ wird gelöst, mit „Mehr“ gibt es alle Befehle.
+          </li>
+          <li
+            v-for="entry in recentEntries"
+            :key="entry.id"
+            class="calc-history__item"
+            tabindex="0"
+            :title="'Tippen übernimmt den Ausdruck'"
+            @click="reuse(entry)"
+            @keydown.enter="reuse(entry)"
+          >
+            <div class="calc-history__input">
+              <span v-if="entry.command" class="calc-history__command">{{ entry.command }}</span>
+              <span class="calc-history__expression math">{{ entry.expression }}</span>
+            </div>
+            <div class="calc-history__result">
+              <MathOutput :latex="entry.resultLatex" :text="entry.resultText ?? 'offen'" />
+              <span v-if="entry.resultDecimal" class="calc-history__decimal math">≈ {{ entry.resultDecimal }}</span>
+            </div>
           </li>
         </ol>
 
+        <q-linear-progress v-if="busy" indeterminate color="accent" class="calc-progress" />
         <div class="calc-input">
-          <span v-if="command !== 'evaluate'" class="calc-input__command">{{ command }}(</span>
+          <span v-if="command" class="calc-input__command">{{ command }}(</span>
           <input
             ref="inputRef"
             v-model="expression"
             class="calc-input__field math"
-            inputmode="none"
+            :inputmode="$q.platform.is.mobile ? 'none' : 'text'"
             autocomplete="off"
             spellcheck="false"
-            placeholder="Ausdruck eingeben"
+            :placeholder="placeholder"
             aria-label="Eingabe"
+            data-test="calc-input"
             @keydown.enter.prevent="execute"
           />
-          <span v-if="command !== 'evaluate'" class="calc-input__command">)</span>
+          <span v-if="command" class="calc-input__command">)</span>
         </div>
         <div class="calc-preview math" aria-live="polite">{{ preview }}</div>
       </section>
@@ -32,17 +50,18 @@
       <!-- Bedienung: Befehl wählen + Tastenfeld -->
       <section class="calc-controls">
         <div class="calc-commands" role="radiogroup" aria-label="Befehl">
-          <span v-for="option in commandOptions" :key="option.value" class="calc-commands__slot">
+          <span v-for="option in commandOptions" :key="option.key" class="calc-commands__slot">
             <q-btn
               unelevated
               no-caps
               :label="option.label"
+              :icon-right="option.more ? 'expand_more' : undefined"
               :disable="option.disabled"
-              :class="['calc-commands__btn', { 'calc-commands__btn--active': command === option.value }]"
-              role="radio"
-              :aria-checked="command === option.value"
-              :data-command="option.value"
-              @click="command = option.value"
+              :class="['calc-commands__btn', { 'calc-commands__btn--active': option.active }]"
+              :role="option.more ? undefined : 'radio'"
+              :aria-checked="option.more ? undefined : option.active"
+              :data-command="option.key"
+              @click="option.more ? (pickerOpen = true) : (command = option.value)"
             />
             <q-tooltip v-if="option.disabled">{{ OFFLINE_REASON }}</q-tooltip>
           </span>
@@ -57,34 +76,74 @@
         </div>
       </section>
     </div>
+
+    <CommandPicker v-model="pickerOpen" @select="command = $event" />
   </q-page>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { OFFLINE_REASON, useOnline } from '@/composables/useOnline'
-import { vibrate } from '@/utils/feedback'
 import CalculatorKeypad from '@/components/CalculatorKeypad.vue'
-import { COMMANDS, useNotebookStore } from '@/stores/notebook'
+import CommandPicker from '@/components/CommandPicker.vue'
+import MathOutput from '@/components/MathOutput.vue'
+import { OFFLINE_REASON, useOnline } from '@/composables/useOnline'
+import { QUICK_COMMANDS, useCommandsStore } from '@/stores/commands'
+import { useNotebookStore } from '@/stores/notebook'
 import { evaluateExpression } from '@/utils/calculator'
+import { calculate } from '@/utils/cas'
+import { vibrate } from '@/utils/feedback'
 
 const $q = useQuasar()
 const notebook = useNotebookStore()
+const commands = useCommandsStore()
 const { online } = useOnline()
 
 const expression = ref('')
-const command = ref('evaluate')
+const command = ref(null)
+const busy = ref(false)
+const pickerOpen = ref(false)
 const inputRef = ref(null)
 const historyRef = ref(null)
 
-const commandOptions = computed(() =>
-  Object.entries(COMMANDS).map(([value, { label, needsServer }]) => ({
+/** Befehle, die ohne Server gehen (math.js): nur „Rechnen“ und die Offline-Befehle des Katalogs. */
+function worksOffline(name) {
+  return !name || Boolean(commands.find(name)?.offline)
+}
+
+const commandOptions = computed(() => {
+  const quick = QUICK_COMMANDS.map((value) => ({
+    key: value ?? 'evaluate',
     value,
-    label,
-    disabled: needsServer && !online.value,
-  })),
-)
+    label: value ?? 'Rechnen',
+    active: command.value === value,
+    disabled: !online.value && !worksOffline(value),
+  }))
+  const custom = command.value && !QUICK_COMMANDS.includes(command.value)
+  return [
+    ...quick,
+    { key: 'more', more: true, label: custom ? command.value : 'Mehr', active: custom, disabled: false },
+  ]
+})
+
+const placeholder = computed(() => {
+  if (command.value === 'solve') return 'z. B. x^2 − 4 = 0'
+  if (command.value) return 'Ausdruck'
+  return 'Ausdruck eingeben'
+})
+
+const recentEntries = computed(() => notebook.sortedEntries.slice(0, 12).reverse())
+
+const preview = computed(() => {
+  if (command.value || !expression.value.trim()) return ''
+  const outcome = evaluateExpression(expression.value)
+  return outcome.ok ? `≈ ${outcome.result}` : ''
+})
+
+// Seite füllt genau die sichtbare Höhe, damit das Tastenfeld nie scrollt
+function fillViewport(offset) {
+  return { height: offset ? `calc(100dvh - ${offset}px)` : '100dvh' }
+}
 
 // Neueste Rechnung immer sichtbar halten
 function scrollHistoryToEnd() {
@@ -98,25 +157,8 @@ watch(() => notebook.count, scrollHistoryToEnd)
 
 // Geht die Verbindung verloren, fällt der Rechner auf numerisches Rechnen zurück.
 watch(online, (isOnline) => {
-  if (!isOnline && COMMANDS[command.value].needsServer) command.value = 'evaluate'
+  if (!isOnline && !worksOffline(command.value)) command.value = null
 })
-
-const recentEntries = computed(() => notebook.sortedEntries.slice(0, 6).reverse())
-
-const preview = computed(() => {
-  if (command.value !== 'evaluate' || !expression.value.trim()) return ''
-  const outcome = evaluateExpression(expression.value)
-  return outcome.ok ? `= ${outcome.result}` : ''
-})
-
-function commandLabel(key) {
-  return key === 'evaluate' ? '' : key
-}
-
-// Seite füllt genau die sichtbare Höhe, damit das Tastenfeld nie scrollt
-function fillViewport(offset) {
-  return { height: offset ? `calc(100dvh - ${offset}px)` : '100dvh' }
-}
 
 function insert(text) {
   expression.value += text
@@ -130,33 +172,40 @@ function clear() {
   expression.value = ''
 }
 
-function execute() {
+function reuse(entry) {
+  expression.value = entry.expression
+  command.value = entry.command
+}
+
+async function execute() {
   const input = expression.value.trim()
-  if (!input) return
-
-  if (COMMANDS[command.value].needsServer) {
-    // Symbolische Befehle löst ab Abgabe 3 der SymPy-Server
-    notebook.addEntry({ expression: input, command: command.value, inputSource: 'keypad' })
-    $q.notify({
-      message: `„${command.value}“ wurde im Heft gespeichert und wird gelöst, sobald der Server angebunden ist.`,
-      icon: 'cloud_queue',
-      color: 'primary',
+  if (!input || busy.value) return
+  busy.value = true
+  try {
+    const outcome = await calculate({ expression: input, command: command.value, online: online.value })
+    if (!outcome.ok) {
+      vibrate('syntaxError')
+      $q.notify({ message: outcome.message, icon: 'error_outline', color: 'negative' })
+      return
+    }
+    await notebook.create({
+      inputSource: 'keypad',
+      expression: outcome.expression,
+      command: command.value,
+      resultText: outcome.resultText,
+      resultLatex: outcome.resultLatex,
+      resultDecimal: outcome.resultDecimal,
     })
-    vibrate('solved')
+    if (outcome.status === 'no_solution') {
+      vibrate('noSolution')
+      $q.notify({ message: 'Keine Lösung.', icon: 'block', color: 'primary' })
+    } else {
+      vibrate('solved')
+    }
     expression.value = ''
-    return
+  } finally {
+    busy.value = false
   }
-
-  const outcome = evaluateExpression(input)
-  if (!outcome.ok) {
-    vibrate('syntaxError')
-    $q.notify({ message: outcome.error, icon: 'error_outline', color: 'negative' })
-    return
-  }
-
-  notebook.addEntry({ expression: input, command: 'evaluate', result: outcome.result, inputSource: 'keypad' })
-  vibrate('solved')
-  expression.value = ''
 }
 </script>
 
@@ -217,46 +266,100 @@ function execute() {
 
 .calc-history__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
-  padding: 4px 0;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 4px;
   border-bottom: 1px dashed $grid-line;
-  font-size: 0.95rem;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: rgba($primary, 0.05);
+    outline: none;
+  }
 
   .body--dark & {
     border-color: #2c3b4e;
+
+    &:hover,
+    &:focus-visible {
+      background: rgba(255, 255, 255, 0.04);
+    }
   }
 }
 
-.calc-history__command {
-  flex: 0 0 52px;
+.calc-history__empty {
+  margin-top: auto;
+  padding: 8px 4px;
   color: $secondary;
-  font-size: 0.75rem;
+  font-size: 0.9rem;
+
+  .body--dark & {
+    color: #9fb4cc;
+  }
+}
+
+.calc-history__input {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.calc-history__command {
+  color: $secondary;
+  font-size: 0.8rem;
+  font-family: var(--font-math);
+
+  .body--dark & {
+    color: #9fb4cc;
+  }
 }
 
 .calc-history__expression {
-  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .calc-history__result {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   margin-left: auto;
+  max-width: 100%;
   font-weight: 600;
   color: $primary;
-  white-space: nowrap;
 
   .body--dark & {
     color: $accent;
   }
 }
 
+.calc-history__decimal {
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: $secondary;
+  white-space: nowrap;
+
+  .body--dark & {
+    color: #9fb4cc;
+  }
+}
+
+.calc-progress {
+  margin-top: 8px;
+  border-radius: 2px;
+}
+
 .calc-input {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-top: 10px;
-  padding: 8px 10px;
+  margin-top: 8px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 2px solid $primary;
   background: #fff;
