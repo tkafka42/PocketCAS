@@ -3,7 +3,12 @@
     <div class="page-head">
       <div>
         <h1 class="page-title">Heft</h1>
-        <p class="page-subtitle">{{ notebook.count }} gespeicherte Aufgaben</p>
+        <p class="page-subtitle">
+          {{ countLabel }}
+          <span v-if="notebook.pendingCount" class="pending-note">
+            · {{ notebook.pendingCount }} {{ notebook.pendingCount === 1 ? 'Änderung wartet' : 'Änderungen warten' }} auf den Server
+          </span>
+        </p>
       </div>
       <q-btn
         color="accent"
@@ -17,33 +22,101 @@
       />
     </div>
 
+    <div v-if="notebook.count" class="filters">
+      <q-input
+        v-model="search"
+        dense
+        outlined
+        clearable
+        placeholder="Suchen"
+        aria-label="Im Heft suchen"
+        class="filters__search"
+        data-test="notebook-search"
+      >
+        <template #prepend><q-icon name="search" /></template>
+      </q-input>
+      <q-select
+        v-model="commandFilter"
+        :options="commandFilterOptions"
+        dense
+        outlined
+        emit-value
+        map-options
+        options-dense
+        label="Befehl"
+        class="filters__select"
+      />
+      <q-select
+        v-model="sourceFilter"
+        :options="sourceFilterOptions"
+        dense
+        outlined
+        emit-value
+        map-options
+        options-dense
+        label="Quelle"
+        class="filters__select"
+      />
+    </div>
+
     <div v-if="notebook.count === 0" class="empty-state paper-card">
       <q-icon name="menu_book" size="48px" color="secondary" />
       <p>Noch keine Aufgaben. Rechne etwas im Rechner oder scanne eine Aufgabe.</p>
       <q-btn color="primary" label="Zum Rechner" no-caps unelevated :to="{ name: 'calculator' }" />
     </div>
 
+    <div v-else-if="!filteredEntries.length" class="empty-state paper-card">
+      <q-icon name="search_off" size="48px" color="secondary" />
+      <p>Keine Aufgabe passt zu Suche und Filter.</p>
+      <q-btn outline color="primary" label="Filter zurücksetzen" no-caps @click="resetFilters" />
+    </div>
+
     <div v-else class="entry-grid">
-      <article v-for="entry in notebook.sortedEntries" :key="entry.id" class="entry-card paper-card">
+      <article
+        v-for="entry in filteredEntries"
+        :key="entry.id"
+        class="entry-card paper-card"
+        data-test="notebook-entry"
+      >
         <header class="entry-card__head">
-          <q-icon :name="sourceOf(entry).icon" size="18px" class="entry-card__source" />
+          <q-icon :name="sourceOf(entry).icon" size="18px" />
           <span>{{ sourceOf(entry).label }}</span>
+          <q-icon
+            v-if="notebook.pendingIds.includes(entry.id)"
+            name="cloud_upload"
+            size="16px"
+            class="entry-card__pending"
+            aria-label="Noch nicht am Server"
+          >
+            <q-tooltip>Noch nicht am Server gespeichert</q-tooltip>
+          </q-icon>
           <span class="entry-card__date">{{ formatDate(entry.createdAt) }}</span>
         </header>
 
         <div class="entry-card__body">
           <q-chip dense square color="primary" text-color="white" class="entry-card__command">
-            {{ entry.command === 'evaluate' ? 'Rechnen' : entry.command }}
+            {{ entry.command ?? 'Rechnen' }}
           </q-chip>
           <div class="math entry-card__expression">{{ entry.expression }}</div>
-          <div class="math entry-card__result" :class="{ 'entry-card__result--open': !entry.result }">
-            {{ entry.result ?? 'noch nicht gelöst' }}
+          <div class="entry-card__result" :class="{ 'entry-card__result--open': !entry.resultText }">
+            <MathOutput v-if="entry.resultText" :latex="entry.resultLatex" :text="entry.resultText" />
+            <span v-else>noch nicht gelöst</span>
           </div>
+          <div v-if="entry.resultDecimal" class="entry-card__decimal math">≈ {{ entry.resultDecimal }}</div>
         </div>
 
         <footer class="entry-card__actions">
           <q-btn flat dense no-caps icon="edit" label="Bearbeiten" color="primary" @click="openEditor(entry)" />
-          <q-btn flat dense no-caps icon="delete_outline" label="Löschen" color="negative" @click="confirmDelete(entry)" />
+          <q-btn
+            flat
+            dense
+            no-caps
+            icon="delete_outline"
+            label="Löschen"
+            color="negative"
+            data-test="delete-entry"
+            @click="confirmDelete(entry)"
+          />
         </footer>
       </article>
     </div>
@@ -54,44 +127,111 @@
     </q-page-sticky>
 
     <q-dialog v-model="editorOpen">
-      <q-card class="editor-card">
-        <q-card-section>
-          <div class="text-h6">Aufgabe bearbeiten</div>
-        </q-card-section>
-        <q-card-section class="q-gutter-md">
-          <q-select
-            v-model="draft.command"
-            :options="commandOptions"
-            emit-value
-            map-options
-            outlined
-            label="Befehl"
-          />
-          <q-input v-model="draft.expression" outlined label="Ausdruck" input-class="math" autofocus />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps label="Abbrechen" v-close-popup />
-          <q-btn unelevated no-caps color="primary" label="Speichern" @click="saveEdit" />
-        </q-card-actions>
+      <q-card class="editor-card" data-test="editor">
+        <q-form @submit.prevent="saveEdit">
+          <q-card-section>
+            <h2 class="section-title q-mb-none">Aufgabe bearbeiten</h2>
+          </q-card-section>
+          <q-card-section class="editor-card__fields">
+            <q-select
+              v-model="draft.command"
+              :options="editorCommandOptions"
+              emit-value
+              map-options
+              outlined
+              use-input
+              input-debounce="0"
+              label="Befehl"
+              @filter="filterEditorCommands"
+            />
+            <q-input
+              v-model="draft.expression"
+              outlined
+              autogrow
+              label="Ausdruck"
+              input-class="math"
+              autofocus
+              :error="!!draft.error"
+              :error-message="draft.error"
+              data-test="editor-expression"
+            />
+          </q-card-section>
+          <q-card-actions align="right" class="editor-card__actions">
+            <q-btn flat no-caps label="Abbrechen" v-close-popup />
+            <q-btn
+              type="submit"
+              unelevated
+              no-caps
+              color="accent"
+              text-color="dark"
+              icon="refresh"
+              label="Neu rechnen und speichern"
+              :loading="draft.busy"
+            />
+          </q-card-actions>
+        </q-form>
       </q-card>
     </q-dialog>
   </q-page>
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
-import { COMMANDS, INPUT_SOURCES, useNotebookStore } from '@/stores/notebook'
-import { evaluateExpression } from '@/utils/calculator'
+import MathOutput from '@/components/MathOutput.vue'
+import { useOnline } from '@/composables/useOnline'
+import { useCommandsStore } from '@/stores/commands'
+import { INPUT_SOURCES, useNotebookStore } from '@/stores/notebook'
+import { calculate, withDefaultVariable } from '@/utils/cas'
+import { vibrate } from '@/utils/feedback'
 
 const $q = useQuasar()
 const notebook = useNotebookStore()
+const commands = useCommandsStore()
+const { online } = useOnline()
 
-const commandOptions = Object.entries(COMMANDS).map(([value, { label }]) => ({ value, label }))
 const dateFormatter = new Intl.DateTimeFormat('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
 
-const editorOpen = ref(false)
-const draft = reactive({ id: null, expression: '', command: 'evaluate' })
+// --- Suche und Filter (lokal, funktioniert auch offline) ---
+const search = ref('')
+const commandFilter = ref('all')
+const sourceFilter = ref('all')
+
+const commandFilterOptions = computed(() => {
+  const used = [...new Set(notebook.entries.map((e) => e.command ?? ''))].sort()
+  return [
+    { value: 'all', label: 'Alle Befehle' },
+    ...used.map((name) => ({ value: name, label: name || 'Rechnen' })),
+  ]
+})
+
+const sourceFilterOptions = [
+  { value: 'all', label: 'Alle Quellen' },
+  ...Object.entries(INPUT_SOURCES).map(([value, { label }]) => ({ value, label })),
+]
+
+const filteredEntries = computed(() => {
+  const needle = (search.value ?? '').trim().toLowerCase()
+  return notebook.sortedEntries.filter((entry) => {
+    if (commandFilter.value !== 'all' && (entry.command ?? '') !== commandFilter.value) return false
+    if (sourceFilter.value !== 'all' && entry.inputSource !== sourceFilter.value) return false
+    if (!needle) return true
+    return [entry.expression, entry.resultText, entry.command].some((text) => text?.toLowerCase().includes(needle))
+  })
+})
+
+const countLabel = computed(() => {
+  const total = notebook.count
+  const shown = filteredEntries.value.length
+  const word = total === 1 ? 'Aufgabe' : 'Aufgaben'
+  return shown === total ? `${total} ${word}` : `${shown} von ${total} ${word}`
+})
+
+function resetFilters() {
+  search.value = ''
+  commandFilter.value = 'all'
+  sourceFilter.value = 'all'
+}
 
 function sourceOf(entry) {
   return INPUT_SOURCES[entry.inputSource] ?? INPUT_SOURCES.keypad
@@ -101,34 +241,79 @@ function formatDate(iso) {
   return dateFormatter.format(new Date(iso))
 }
 
+// --- Bearbeiten ---
+const editorOpen = ref(false)
+const draft = reactive({ id: null, expression: '', command: null, error: '', busy: false })
+const commandNeedle = ref('')
+
+const editorCommandOptions = computed(() => {
+  const needle = commandNeedle.value.toLowerCase()
+  const names = commands.list.map((c) => c.name).filter((name) => name.toLowerCase().includes(needle))
+  const options = names.slice(0, 50).map((name) => ({ value: name, label: name }))
+  if (draft.command && !names.includes(draft.command)) options.unshift({ value: draft.command, label: draft.command })
+  return [{ value: '', label: 'Rechnen' }, ...options]
+})
+
+function filterEditorCommands(value, update) {
+  update(() => {
+    commandNeedle.value = value
+  })
+}
+
 function openEditor(entry) {
-  Object.assign(draft, { id: entry.id, expression: entry.expression, command: entry.command })
+  Object.assign(draft, { id: entry.id, expression: entry.expression, command: entry.command ?? '', error: '', busy: false })
   editorOpen.value = true
 }
 
-function saveEdit() {
-  let result = null
-  if (draft.command === 'evaluate') {
-    const outcome = evaluateExpression(draft.expression)
-    if (!outcome.ok) {
-      $q.notify({ message: outcome.error, color: 'negative', icon: 'error_outline' })
+async function saveEdit() {
+  draft.busy = true
+  draft.error = ''
+  try {
+    const outcome = await calculate({ expression: draft.expression, command: draft.command || null, online: online.value })
+    if (outcome.ok) {
+      await notebook.update(draft.id, {
+        expression: outcome.expression,
+        command: draft.command || null,
+        resultText: outcome.resultText,
+        resultLatex: outcome.resultLatex,
+        resultDecimal: outcome.resultDecimal,
+      })
+      vibrate(outcome.status === 'no_solution' ? 'noSolution' : 'solved')
+      $q.notify({ message: 'Aufgabe neu gerechnet und gespeichert', color: 'positive', icon: 'check' })
+    } else if (outcome.code === 'OFFLINE') {
+      // Offline gespeichert, der Server rechnet beim Synchronisieren neu
+      await notebook.update(
+        draft.id,
+        {
+          expression: withDefaultVariable(draft.expression.trim(), draft.command || null),
+          command: draft.command || null,
+          resultText: null,
+          resultLatex: null,
+          resultDecimal: null,
+        },
+        { recalculate: true },
+      )
+      $q.notify({ message: 'Gespeichert. Gerechnet wird, sobald du online bist.', icon: 'cloud_queue' })
+    } else {
+      vibrate('syntaxError')
+      draft.error = outcome.message
       return
     }
-    result = outcome.result
+    editorOpen.value = false
+  } finally {
+    draft.busy = false
   }
-  notebook.updateEntry(draft.id, { expression: draft.expression, command: draft.command, result })
-  editorOpen.value = false
-  $q.notify({ message: 'Aufgabe aktualisiert', color: 'positive', icon: 'check' })
 }
 
+// --- Löschen ---
 function confirmDelete(entry) {
   $q.dialog({
     title: 'Aufgabe löschen?',
     message: `„${entry.expression}“ wird aus dem Heft entfernt.`,
     cancel: { label: 'Abbrechen', flat: true, noCaps: true },
     ok: { label: 'Löschen', color: 'negative', unelevated: true, noCaps: true },
-  }).onOk(() => {
-    notebook.removeEntry(entry.id)
+  }).onOk(async () => {
+    await notebook.remove(entry.id)
     $q.notify({ message: 'Aufgabe gelöscht', icon: 'delete_outline' })
   })
 }
@@ -184,6 +369,62 @@ function confirmDelete(entry) {
   .body--dark & {
     color: $accent;
   }
+}
+
+.entry-card__decimal {
+  font-size: 0.85rem;
+  color: $secondary;
+
+  .body--dark & {
+    color: #9fb4cc;
+  }
+}
+
+.entry-card__pending {
+  color: #9a6700; // Bernstein, 4.9:1 auf Weiß
+
+  .body--dark & {
+    color: $warning;
+  }
+}
+
+.pending-note {
+  white-space: nowrap;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+  max-width: 880px;
+
+  @media (max-width: 599px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+    .filters__search {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.filters :deep(.q-field__control) {
+  background: #fff;
+
+  .body--dark & {
+    background: #16212e;
+  }
+}
+
+.editor-card__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editor-card__actions {
+  padding: 0 16px 16px;
+  gap: 8px;
 }
 
 .entry-card__result--open {
