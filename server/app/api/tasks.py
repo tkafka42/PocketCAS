@@ -140,7 +140,10 @@ def update_task(task_id: uuid.UUID, payload: TaskUpdate, db: Database, settings:
     if payload.recalculate:
         db.rollback()  # Zeilensperre nicht während der Berechnung halten
         result = recalculate(payload.expression, payload.command, payload.arguments, settings)
-        values |= {"result_text": result.text, "result_latex": result.latex, "result_decimal": result.decimal}
+        if result.status == "no_solution":
+            values |= {"result_text": "keine Lösung", "result_latex": r"\text{keine Lösung}", "result_decimal": None}
+        else:
+            values |= {"result_text": result.text, "result_latex": result.latex, "result_decimal": result.decimal}
         task = db.scalar(select(Task).where(Task.id == task_id).with_for_update())
         if task is None:
             raise _not_found()

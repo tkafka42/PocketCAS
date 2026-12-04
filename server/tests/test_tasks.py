@@ -50,6 +50,17 @@ def test_update_and_recalculate(client):
     assert response.json()["resultText"] == "x=-3 or x=3"
 
 
+def test_recalculate_without_solution(client):
+    task = client.post("/api/tasks", json=task_body()).json()
+    response = client.put(
+        f"/api/tasks/{task['id']}",
+        json=update_body(task, expression="x^2=-1", recalculate=True),
+    )
+    assert response.status_code == 200
+    assert response.json()["resultText"] == "keine Lösung"
+    assert response.json()["resultDecimal"] is None
+
+
 def test_failed_recalculation_changes_nothing(client):
     task = client.post("/api/tasks", json=task_body()).json()
     response = client.put(
