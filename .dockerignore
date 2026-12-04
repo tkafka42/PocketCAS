@@ -1,0 +1,9 @@
+node_modules
+src-pwa/node_modules
+dist
+.quasar
+screenshots
+server
+uploads
+.env
+.git
