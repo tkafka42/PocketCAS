@@ -22,7 +22,7 @@
             </div>
             <div class="calc-history__result">
               <MathOutput :latex="entry.resultLatex" :text="entry.resultText ?? 'offen'" />
-              <span v-if="entry.resultDecimal" class="calc-history__decimal math">≈ {{ entry.resultDecimal }}</span>
+              <span v-if="usefulDecimal(entry.resultDecimal, entry.resultText)" class="calc-history__decimal math">≈ {{ entry.resultDecimal }}</span>
             </div>
           </li>
         </ol>
@@ -91,7 +91,7 @@ import { OFFLINE_REASON, useOnline } from '@/composables/useOnline'
 import { QUICK_COMMANDS, useCommandsStore } from '@/stores/commands'
 import { useNotebookStore } from '@/stores/notebook'
 import { evaluateExpression } from '@/utils/calculator'
-import { calculate } from '@/utils/cas'
+import { calculate, usefulDecimal } from '@/utils/cas'
 import { vibrate } from '@/utils/feedback'
 
 const $q = useQuasar()

@@ -32,7 +32,7 @@ Dark Mode: Hintergrund `#0F1720`, Karten `#16212E`, Rahmen `#2C3B4E`, Text `#E8E
 ## Typografie
 
 - UI-Schrift: Roboto (lokal über `@quasar/extras`, kein Google-Fonts-CDN, sonst offline kaputt)
-- Formeln und Eingaben: `var(--font-math)` (Monospace-Stack), Ergebnisse mit KaTeX
+- Formeln und Eingaben: `var(--font-math)` (JetBrains Mono, lokal über `@fontsource-variable/jetbrains-mono`), Ergebnisse mit KaTeX
 - Größen: Seitentitel 1.5rem/600, Abschnittstitel 1.1rem/600, Text 1rem, Hinweise 0.8rem. Nicht mehr Stufen erfinden.
 - Mindestgröße für lesbaren Text: 12 px. Tastenfeld-Beschriftung: `clamp(1rem, 2.6vh, 1.35rem)`
 

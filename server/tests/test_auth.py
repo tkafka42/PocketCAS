@@ -42,4 +42,4 @@ def test_login_and_logout(anonymous_client):
 
 def test_health_is_public(anonymous_client):
     anonymous_client.cookies.clear()
-    assert anonymous_client.get("/api/health").json() == {"status": "ok"}
+    assert anonymous_client.get("/api/health").json() == {"status": "ok", "ocr": "off"}

@@ -12,6 +12,11 @@ Schulprojekt „Eigene PWA“ · Talha Yigit
 - **Alle 303 Befehle** aus complex_calc, durchsuchbar im Befehls-Wähler („Mehr“). Die Befehle heißen
   wie am TI-Nspire CX CAS und haben dieselbe Syntax, z. B. `solve(x^2-4=0,x)`, `factor(x^2-5x+6)`,
   `d(x^3,x)`, `∫(x^2,x,0,1)`. Fehlt bei `solve`, `d` oder `∫` die Variable, ergänzt die App sie.
+- **Scannen:** Foto aufnehmen oder mit Finger/Stift auf die Zeichenfläche schreiben (Multi-Touch).
+  Der Server erkennt die Formel mit Pix2Text (ohne LLM), der erkannte Ausdruck steht immer in einem
+  bearbeitbaren Feld, danach Befehl wählen, lösen und mit Foto ins Heft speichern. Gleichungssysteme
+  (mehrere Zeilen) werden erkannt; steht ein Befehl wie `solve` auf dem Papier, wird er vorgewählt.
+  Messung der Trefferquote: [`docs/OCR_SPIKE.md`](docs/OCR_SPIKE.md).
 - **Heft** mit vollem CRUD: Jede Rechnung wird gespeichert, lässt sich suchen, nach Befehl und Quelle
   filtern, bearbeiten (wird neu gerechnet) und löschen. Lokal in IndexedDB (Dexie), am Server in Postgres.
   Änderungen laufen über eine Warteschlange, Konflikte löst „letzte Änderung gewinnt“.
@@ -34,7 +39,7 @@ Danach läuft die App unter <http://localhost>. Anmelden mit `APP_PASSWORD` aus 
 | Dienst | Inhalt |
 | --- | --- |
 | `web` | Caddy: liefert die PWA aus und leitet `/api` an den Server weiter |
-| `api` | FastAPI mit SymPy-Rechenkern, führt beim Start die Alembic-Migrationen aus |
+| `api` | FastAPI mit SymPy-Rechenkern und Pix2Text, führt beim Start die Alembic-Migrationen aus. Das Pix2Text-Modell (115 MB) wird beim Bauen des Images geladen |
 | `db` | Postgres 18 |
 
 **HTTPS am Server:** In `.env` `SITE_ADDRESS=pocketcas.example.at` setzen, Ports 80 und 443 freigeben.
@@ -64,6 +69,14 @@ cd server && TEST_DATABASE_URL=postgresql+psycopg://…/pocketcas_test uv run py
 
 Die Tests leeren die Testdatenbank, daher immer eine eigene, leere Datenbank verwenden.
 
+Trefferquote der Handschrift-Erkennung (braucht das echte Modell, dauert ca. 1 Minute):
+
+```bash
+cd server
+uv run python scripts/eval_ocr.py --compare             # eigene Fotos in tests/ocr_samples/
+uv run python scripts/eval_ocr.py --synthetic --compare # synthetische Testbilder
+```
+
 ## Projektstruktur
 
 | Ordner / Datei | Inhalt |
@@ -78,6 +91,8 @@ Die Tests leeren die Testdatenbank, daher immer eine eigene, leere Datenbank ver
 | `src/components/CommandPicker.vue` | durchsuchbare Liste aller Befehle |
 | `src/components/MathOutput.vue` | Formeldarstellung mit KaTeX |
 | `server/` | FastAPI, SymPy-Rechenkern (`server/cas/`), Postgres über SQLAlchemy und Alembic |
+| `server/ocr/` | Erkennung: Vorverarbeitung, Pix2Text, LaTeX → Ausdruck |
+| `src/pages/ScanPage.vue` | Foto, Zeichenfläche (Multi-Touch), erkannter Ausdruck zum Bearbeiten |
 | `compose.yaml`, `Dockerfile`, `Caddyfile` | Betrieb mit Docker Compose |
 | `src/css/quasar.variables.scss` | Farbschema |
 | `src/layouts/MainLayout.vue` | Kopfzeile und responsive Navigation |
@@ -102,7 +117,7 @@ for s in 120 152 167 180; do rsvg-convert -w $s design/logo-maskable.svg -o publ
 
 ## Nächste Schritte
 
-- Kamera-Scan mit Pix2Text (`/api/recognize`), Foto-Upload
+- Trefferquote mit echten Handschrift-Fotos messen
 - Abgabe 4: Sensoren (Zeichenfläche, Sprache, Winkel, GPS + Karte, Messreihe), Offline-CUD mit Benachrichtigung, E2E-Tests
 
 Das Logo verwendet die Kursiv-Form des Buchstabens „x“ aus der Schrift Liberation Serif (SIL Open Font License).

@@ -39,7 +39,7 @@ function nowIso() {
 }
 
 function toPayload(task) {
-  const payload = { id: task.id, createdAt: task.createdAt, updatedAt: task.updatedAt }
+  const payload = { id: task.id, createdAt: task.createdAt, updatedAt: task.updatedAt, imageId: task.imageId ?? null }
   for (const field of SERVER_FIELDS) payload[field] = task[field] ?? (field === 'arguments' ? [] : null)
   return payload
 }
@@ -56,7 +56,8 @@ function emptyTask(fields) {
     resultLatex: null,
     resultDecimal: null,
     measurements: null,
-    hasImage: false,
+    hasImage: Boolean(fields.imageId),
+    imageId: null,
     createdAt: now,
     updatedAt: now,
     ...fields,

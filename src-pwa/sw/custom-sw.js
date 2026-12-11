@@ -21,7 +21,12 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
 })
 
-precacheAndRoute(self.__WB_MANIFEST)
+const precacheManifest = self.__WB_MANIFEST
+precacheAndRoute(precacheManifest)
+
+self.addEventListener('activate', () => {
+  console.info(`[PocketCAS SW] Workbox aktiv: ${precacheManifest.length} Dateien im Precache`)
+})
 cleanupOutdatedCaches()
 
 const okOnly = new CacheableResponsePlugin({ statuses: [200] })

@@ -15,6 +15,7 @@ from ..calculation import recalculate
 from ..config import Settings, get_settings
 from ..database import get_db
 from ..errors import AppError
+from ..images import image_file, image_id_of
 from ..models import Task
 from ..schemas import InputSource, TaskCreate, TaskRead, TaskUpdate
 
@@ -43,6 +44,7 @@ def _to_read(task: Task) -> TaskRead:
     return TaskRead(
         id=task.id,
         has_image=task.image_path is not None,
+        image_id=image_id_of(task.image_path),
         created_at=task.created_at,
         updated_at=task.updated_at,
         **data,
@@ -103,7 +105,7 @@ def get_task(task_id: uuid.UUID, db: Database) -> TaskRead:
 
 
 @router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
-def create_task(payload: TaskCreate, response: Response, db: Database) -> TaskRead:
+def create_task(payload: TaskCreate, response: Response, db: Database, settings: AppSettings) -> TaskRead:
     existing = db.get(Task, payload.id)
     if existing is not None:
         if existing.deleted_at is not None:
@@ -111,9 +113,16 @@ def create_task(payload: TaskCreate, response: Response, db: Database) -> TaskRe
         # Wiederholtes Senden aus der Sync-Warteschlange legt nichts doppelt an.
         response.status_code = status.HTTP_200_OK
         return _to_read(existing)
+    image_path = None
+    if payload.image_id is not None:
+        path = image_file(payload.image_id, settings)
+        if path is None:
+            raise AppError(422, "IMAGE_NOT_FOUND", "Das Foto zu dieser Aufgabe ist am Server nicht mehr vorhanden.")
+        image_path = path.name
     updated_at = _clamped(payload.updated_at)
     task = Task(
         id=payload.id,
+        image_path=image_path,
         created_at=min(_clamped(payload.created_at), updated_at),
         updated_at=updated_at,
         **{field: getattr(payload, field) for field in _FIELDS},

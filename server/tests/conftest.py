@@ -18,6 +18,7 @@ os.environ.update({
     "COOKIE_SECURE": "false",
     "UPLOAD_DIR": tempfile.mkdtemp(prefix="pocketcas-uploads-"),
     "CAS_TIMEOUT_SECONDS": "5",
+    "OCR_PRELOAD": "false",
 })
 
 from alembic import command  # noqa: E402

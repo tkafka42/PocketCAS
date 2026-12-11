@@ -8,7 +8,14 @@ dependencies = [
     "fastapi>=0.165",
     "numpy>=2.0",
     "pillow>=11",
+    "pix2text>=1.1.7",
+    # direkt angegeben, damit die CPU-Quelle unten greift (gilt nur für direkte Abhängigkeiten)
+    "torch>=2.6",
+    "torchvision>=0.21",
+    # rapidocr 3.10 entfernt resolve_model_key, das cnstd (Teil von Pix2Text) noch braucht
+    "rapidocr<3.10",
     "psycopg[binary]>=3.2",
+    "python-multipart>=0.0.20",
     "pydantic-settings>=2.6",
     "scipy>=1.14",
     "sqlalchemy>=2.1",
@@ -21,6 +28,16 @@ dev = ["httpx>=0.28", "pytest>=8"]
 
 [tool.uv]
 package = false
+
+# PyTorch nur als CPU-Version: spart mehrere GB (keine CUDA-Bibliotheken), reicht für Pix2Text
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

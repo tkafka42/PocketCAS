@@ -45,6 +45,15 @@
       bordered
       class="app-drawer"
     >
+      <!-- Im Overlay-Menü deckt die Leiste die Kopfzeile ab, deshalb Logo hier wiederholen -->
+      <div v-if="isCompact" class="drawer-brand">
+        <img src="/logo.svg" alt="PocketCAS Logo" class="drawer-brand__logo" />
+        <div>
+          <div class="drawer-brand__name">PocketCAS</div>
+          <div class="drawer-brand__tagline">CAS für die Hosentasche</div>
+        </div>
+      </div>
+
       <q-list padding>
         <q-item
           v-for="item in navItems"
@@ -128,6 +137,7 @@ const navItems = [
   { name: 'notebook', label: 'Heft', caption: 'Gespeicherte Aufgaben', icon: 'menu_book' },
   { name: 'measure', label: 'Messen', caption: 'Winkel, GPS, Messreihe', icon: 'straighten' },
   { name: 'settings', label: 'Einstellungen', caption: 'Darstellung & App', icon: 'settings' },
+  { name: 'imprint', label: 'Impressum', caption: 'Projekt & Lizenzen', icon: 'info' },
 ]
 
 const drawerOpen = ref(false)
@@ -164,6 +174,32 @@ function closeIfCompact() {
 
 .app-title__page {
   font-weight: 400;
+  opacity: 0.85;
+}
+
+.drawer-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: $primary;
+  color: #fff;
+}
+
+.drawer-brand__logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.drawer-brand__name {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.drawer-brand__tagline {
+  font-size: 0.8rem;
   opacity: 0.85;
 }
 

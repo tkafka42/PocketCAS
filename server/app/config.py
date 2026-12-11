@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     cas_timeout_seconds: float = Field(default=5, gt=0, le=60)
     cas_memory_mb: int = Field(default=2048, ge=512)
     cas_max_workers: int = Field(default=2, ge=1, le=16)
+    # Pix2Text beim Start laden (in Tests aus, dort ersetzt ein Fake das Modell)
+    ocr_preload: bool = True
+    max_upload_mb: int = Field(default=10, ge=1, le=50)
 
 
 @lru_cache

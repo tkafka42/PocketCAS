@@ -74,6 +74,8 @@ class TaskFields(ApiModel):
 
 class TaskCreate(TaskFields):
     id: uuid.UUID
+    # Foto oder Zeichnung aus /api/recognize, das zur Aufgabe gehört
+    image_id: uuid.UUID | None = None
     created_at: AwareDatetime | None = None
     updated_at: AwareDatetime | None = None
 
@@ -86,5 +88,16 @@ class TaskUpdate(TaskFields):
 class TaskRead(TaskFields):
     id: uuid.UUID
     has_image: bool
+    image_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class RecognitionResponse(ApiModel):
+    image_id: uuid.UUID
+    raw_latex: str
+    lines: list[str]
+    expression: str
+    command: str | None = None
+    score: float | None = None
+    warnings: list[str] = Field(default_factory=list)

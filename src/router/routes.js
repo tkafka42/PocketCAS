@@ -8,6 +8,7 @@ const routes = [
       { path: 'notebook', name: 'notebook', component: () => import('@/pages/NotebookPage.vue') },
       { path: 'measure', name: 'measure', component: () => import('@/pages/MeasurePage.vue') },
       { path: 'settings', name: 'settings', component: () => import('@/pages/SettingsPage.vue') },
+      { path: 'impressum', name: 'imprint', component: () => import('@/pages/ImprintPage.vue') },
     ],
   },
 

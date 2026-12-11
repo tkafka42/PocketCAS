@@ -7,7 +7,8 @@ export default defineConfig((/* ctx */) => {
   return {
     boot: [],
 
-    css: ['app.scss'],
+    // JetBrains Mono (SIL OFL 1.1) als Webfont für Formeln und Tasten
+    css: ['~@fontsource-variable/jetbrains-mono/wght.css', 'app.scss'],
 
     extras: ['roboto-font', 'material-icons', 'material-symbols-outlined'],
 

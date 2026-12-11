@@ -93,6 +93,16 @@
           <span class="entry-card__date">{{ formatDate(entry.createdAt) }}</span>
         </header>
 
+        <button
+          v-if="entry.imageId"
+          type="button"
+          class="entry-card__image"
+          :aria-label="`${sourceOf(entry).label} groß anzeigen`"
+          @click="shownImage = entry"
+        >
+          <img :src="imageUrl(entry)" alt="" loading="lazy" />
+        </button>
+
         <div class="entry-card__body">
           <q-chip dense square color="primary" text-color="white" class="entry-card__command">
             {{ entry.command ?? 'Rechnen' }}
@@ -102,7 +112,9 @@
             <MathOutput v-if="entry.resultText" :latex="entry.resultLatex" :text="entry.resultText" />
             <span v-else>noch nicht gelöst</span>
           </div>
-          <div v-if="entry.resultDecimal" class="entry-card__decimal math">≈ {{ entry.resultDecimal }}</div>
+          <div v-if="usefulDecimal(entry.resultDecimal, entry.resultText)" class="entry-card__decimal math">
+            ≈ {{ entry.resultDecimal }}
+          </div>
         </div>
 
         <footer class="entry-card__actions">
@@ -125,6 +137,19 @@
     <q-page-sticky position="bottom-right" :offset="[16, 16]" class="xs">
       <q-btn fab color="accent" text-color="dark" icon="add" aria-label="Neue Aufgabe" :to="{ name: 'calculator' }" />
     </q-page-sticky>
+
+    <q-dialog :model-value="!!shownImage" @update:model-value="shownImage = null">
+      <q-card class="image-card">
+        <img v-if="shownImage" :src="imageUrl(shownImage)" :alt="`${sourceOf(shownImage).label}: ${shownImage.expression}`" />
+        <q-card-section v-if="shownImage?.rawRecognition" class="image-card__raw">
+          <span class="text-secondary-ink">Erkannt:</span>
+          <span class="math">{{ shownImage.rawRecognition }}</span>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Schließen" v-close-popup />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <q-dialog v-model="editorOpen">
       <q-card class="editor-card" data-test="editor">
@@ -182,7 +207,7 @@ import MathOutput from '@/components/MathOutput.vue'
 import { useOnline } from '@/composables/useOnline'
 import { useCommandsStore } from '@/stores/commands'
 import { INPUT_SOURCES, useNotebookStore } from '@/stores/notebook'
-import { calculate, withDefaultVariable } from '@/utils/cas'
+import { calculate, usefulDecimal, withDefaultVariable } from '@/utils/cas'
 import { vibrate } from '@/utils/feedback'
 
 const $q = useQuasar()
@@ -191,6 +216,13 @@ const commands = useCommandsStore()
 const { online } = useOnline()
 
 const dateFormatter = new Intl.DateTimeFormat('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
+
+// --- Bilder (Foto oder Zeichnung, vom Service Worker offline zwischengespeichert) ---
+const shownImage = ref(null)
+
+function imageUrl(entry) {
+  return `/api/images/${entry.imageId}`
+}
 
 // --- Suche und Filter (lokal, funktioniert auch offline) ---
 const search = ref('')
@@ -414,6 +446,46 @@ function confirmDelete(entry) {
   .body--dark & {
     background: #16212e;
   }
+}
+
+.entry-card__image {
+  display: block;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid $grid-line;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  cursor: zoom-in;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 96px;
+    object-fit: contain;
+  }
+
+  .body--dark & {
+    border-color: #2c3b4e;
+  }
+}
+
+.image-card {
+  width: min(720px, 94vw);
+
+  img {
+    display: block;
+    width: 100%;
+    max-height: 70dvh;
+    object-fit: contain;
+    background: #fff;
+  }
+}
+
+.image-card__raw {
+  display: flex;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 
 .editor-card__fields {

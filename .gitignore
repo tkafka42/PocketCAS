@@ -29,3 +29,7 @@ uploads/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Synthetische OCR-Testbilder (22 MB), neu erzeugen mit:
+# cd server && uv run python scripts/make_synthetic_samples.py
+server/tests/ocr_samples/synthetic/

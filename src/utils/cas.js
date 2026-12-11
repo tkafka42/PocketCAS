@@ -28,11 +28,25 @@ export function splitTopLevel(text) {
   return parts.map((part) => part.trim())
 }
 
-/** Errät die Variable eines Ausdrucks: x, wenn vorhanden, sonst der einzige Einzelbuchstabe. */
+const PREFERRED = ['x', 'y', 'z', 't']
+
+/**
+ * Errät die Variable(n) eines Ausdrucks.
+ * Gleichungssystem (… and …): alle Einzelbuchstaben als Liste, z. B. {x,y}.
+ * Sonst: x, wenn vorhanden, oder der einzige Einzelbuchstabe.
+ */
 export function guessVariable(expression) {
   const letters = new Set(
     [...expression.matchAll(/(?<![A-Za-zÀ-ÿ_.])([a-zA-Z])(?![A-Za-zÀ-ÿ_(])/g)].map((m) => m[1]),
   )
+  if (/\band\b/.test(expression) && letters.size > 1) {
+    const sorted = [...letters].sort((a, b) => {
+      const ia = PREFERRED.indexOf(a)
+      const ib = PREFERRED.indexOf(b)
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b)
+    })
+    return `{${sorted.join(',')}}`
+  }
   if (letters.has('x')) return 'x'
   return letters.size === 1 ? [...letters][0] : null
 }
