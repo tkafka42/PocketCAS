@@ -206,6 +206,11 @@ function closeIfCompact() {
 .app-nav {
   margin: 2px 8px;
   border-radius: 10px;
+
+  // Schmale Icon-Leiste: Quasar setzt hier width: 100 %, mit Rand ragt der Eintrag sonst über die Leiste
+  .q-drawer--mini & {
+    width: auto !important; // Quasar-Selektor ist spezifischer
+  }
 }
 
 .app-nav--active {

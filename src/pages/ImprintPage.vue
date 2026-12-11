@@ -77,7 +77,7 @@ onMounted(() => {
   console.log(
     `%cPocketCAS%c erstellt von ${OWNER}`,
     'background:#1E3A5F;color:#fff;padding:2px 8px;border-radius:4px;font-weight:600',
-    'color:#1E3A5F;font-weight:600;padding-left:4px',
+    'font-weight:600;padding-left:4px',
   )
 })
 </script>
