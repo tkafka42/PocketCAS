@@ -136,7 +136,7 @@ The mood is a quiet place to study: squared paper, chalkboard, pencil.
 | Paper white | `#F7F5F0` | background with a subtle 24 px grid |
 | Ink | `#1B2430` | text |
 
-Every text/background pair reaches WCAG AA (at least 4.5:1). Fonts: **Roboto** for the interface, **JetBrains Mono** for formulas and keys, **KaTeX** fonts for results. All of them are bundled with the app, so they also work offline. The logo is a trouser pocket with an italic *x*; the editable SVG is in `design/`.
+Every text/background pair reaches WCAG AA (at least 4.5:1). Fonts: **Roboto** for the interface, **JetBrains Mono** for formulas and keys, **KaTeX** fonts for results. All of them are bundled with the app, so they also work offline. The logo is a trouser pocket with an italic *x* (the letter shape comes from Liberation Serif, SIL OFL 1.1, converted to a path); the editable SVG is in `design/`. The colour and font specification is in [`abgabe2/PocketCAS-Colors-and-Fonts.pdf`](abgabe2/PocketCAS-Colors-and-Fonts.pdf).
 
 ## Getting started
 
