@@ -7,11 +7,13 @@
 ![PWA](https://img.shields.io/badge/PWA-offline%20ready-F28C28)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
-<img src="public/icons/icon-512x512.png" align="right" width="200" alt="PocketCAS logo">
+<img src="public/icons/icon-512x512.png" align="right" width="150" alt="PocketCAS logo">
 
 A computer algebra system for your pocket. Type a calculation, take a photo of it or write it on the screen with your finger. PocketCAS recognises it, solves it symbolically and keeps everything in a notebook that also works offline.
 
 It is a Progressive Web App, so it installs on any phone straight from the browser. The commands are the same as on the TI-Nspire™ CX CAS (`solve`, `factor`, `expand`, `d`, `∫`, …), with the same syntax, so you can practise for maths exams without the handheld.
+
+<br clear="right">
 
 > **Status: work in progress.** School project for the subject "Eigene PWA" at an Austrian HTL. Calculator, all CAS commands, camera scan, drawing pad, notebook with full CRUD, offline sync and the Docker setup are done. Speech input, the sensor modes (angle, GPS map, motion series), notifications and the end-to-end tests are next.
 
